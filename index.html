@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Krallıkların Çatışması: Ada'nın Kurtuluşu</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            touch-action: none;
+        }
+        body {
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            font-size: 20px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+            z-index: 10;
+        }
+        #menu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .menu-title {
+            font-size: 36px;
+            color: #FFD700;
+            margin-bottom: 30px;
+            text-align: center;
+            padding: 0 20px;
+        }
+        .menu-btn {
+            padding: 15px 40px;
+            margin: 10px;
+            font-size: 20px;
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .menu-btn:hover {
+            transform: scale(1.1);
+        }
+        #instructions {
+            display: none;
+            color: white;
+            max-width: 500px;
+            text-align: center;
+            padding: 20px;
+        }
+        .key-display {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+        }
+        .key-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 3px solid white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            opacity: 0.3;
+        }
+        .key-icon.collected {
+            opacity: 1;
+            box-shadow: 0 0 20px currentColor;
+        }
+        #levelComplete {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.95);
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            color: white;
+            z-index: 200;
+        }
+        .victory-text {
+            font-size: 32px;
+            color: #FFD700;
+            margin-bottom: 20px;
+        }
+        #gameOver {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.95);
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            color: white;
+            z-index: 200;
+        }
+        @media (max-width: 600px) {
+            .menu-title { font-size: 24px; }
+            .menu-btn { font-size: 16px; padding: 12px 30px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div>Skor: <span id="score">0</span></div>
+        <div>Seviye: <span id="level">1</span></div>
+        <div>Mesafe: <span id="distance">0</span>m</div>
+    </div>
+    
+    <div class="key-display">
+        <div class="key-icon" style="background: #00ff00;" id="key1">🔑</div>
+        <div class="key-icon" style="background: #ffff00;" id="key2">🔑</div>
+        <div class="key-icon" style="background: #ff0000;" id="key3">🔑</div>
+        <div class="key-icon" style="background: #0099ff;" id="key4">🔑</div>
+        <div class="key-icon" style="background: #FFD700;" id="key5">🔑</div>
+    </div>
+
+    <div id="menu">
+        <div class="menu-title">🏰 Krallıkların Çatışması:<br>Ada'nın Kurtuluşu 🏰</div>
+        <button class="menu-btn" onclick="startGame()">🎮 Oyuna Başla</button>
+        <button class="menu-btn" onclick="showInstructions()">📖 Talimatlar</button>
+        <button class="menu-btn" onclick="toggleSound()">🔊 Ses: <span id="soundStatus">Açık</span></button>
+        <div id="instructions">
+            <h3>🎯 Nasıl Oynanır?</h3>
+            <p>⬅️ ➡️ Sağa/Sola: Ok tuşları veya A/D</p>
+            <p>⬆️ Zıpla: Space veya W</p>
+            <p>⬇️ Kaydır: Aşağı ok veya S</p>
+            <p><br>📱 Mobilde: Ekrana dokunarak kontrol edin</p>
+            <p><br>🎯 Amaç: 5 krallıktan 5 anahtarı toplayın!</p>
+            <button class="menu-btn" onclick="hideInstructions()">Geri</button>
+        </div>
+    </div>
+
+    <div id="levelComplete">
+        <div class="victory-text">🎉 Seviye Tamamlandı! 🎉</div>
+        <div id="keyMessage"></div>
+        <button class="menu-btn" onclick="nextLevel()">Sonraki Seviye →</button>
+    </div>
+
+    <div id="gameOver">
+        <div class="victory-text">💀 Oyun Bitti! 💀</div>
+        <div>Skor: <span id="finalScore">0</span></div>
+        <button class="menu-btn" onclick="restartGame()">🔄 Tekrar Oyna</button>
+        <button class="menu-btn" onclick="backToMenu()">📋 Ana Menü</button>
+    </div>
+
+    <script>
+        let scene, camera, renderer, player, gameState;
+        let obstacles = [], collectibles = [];
+        let keys = { left: false, right: false, up: false, down: false };
+        let touchStartX = 0, touchStartY = 0;
+        let soundEnabled = true;
+
+        const levels = [
+            { name: 'Zombi Köyü', color: 0x00ff00, speed: 0.15, key: '🔑 Yeşil Anahtar' },
+            { name: 'Kör Deve Dağı', color: 0xffff00, speed: 0.18, key: '🔑 Sarı Anahtar' },
+            { name: 'Yamyam Köyü', color: 0xff0000, speed: 0.21, key: '🔑 Kırmızı Anahtar' },
+            { name: 'Köpekbalığı Kafesi', color: 0x0099ff, speed: 0.24, key: '🔑 Mavi Anahtar' },
+            { name: 'Yağmur Krallığı', color: 0xFFD700, speed: 0.27, key: '👑 Altın Anahtar' }
+        ];
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 5, 8);
+            camera.lookAt(0, 0, -10);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(5, 10, 5);
+            scene.add(dirLight);
+
+            gameState = {
+                score: 0,
+                distance: 0,
+                level: 0,
+                speed: 0.15,
+                isPlaying: false,
+                isJumping: false,
+                isSliding: false,
+                jumpVelocity: 0,
+                collectedKeys: []
+            };
+
+            setupControls();
+            window.addEventListener('resize', onResize);
+        }
+
+        function createPlayer() {
+            const geometry = new THREE.BoxGeometry(1, 2, 1);
+            const material = new THREE.MeshPhongMaterial({ color: 0x0066ff });
+            player = new THREE.Mesh(geometry, material);
+            player.position.set(0, 1, 0);
+            scene.add(player);
+        }
+
+        function createGround() {
+            const level = levels[gameState.level];
+            scene.background = new THREE.Color(level.color).multiplyScalar(0.3);
+            
+            for (let i = 0; i < 50; i++) {
+                const geometry = new THREE.PlaneGeometry(10, 5);
+                const material = new THREE.MeshPhongMaterial({ 
+                    color: level.color,
+                    side: THREE.DoubleSide 
+                });
+                const ground = new THREE.Mesh(geometry, material);
+                ground.rotation.x = -Math.PI / 2;
+                ground.position.z = -i * 5;
+                scene.add(ground);
+                obstacles.push(ground);
+            }
+        }
+
+        function createObstacle(z) {
+            const lane = (Math.floor(Math.random() * 3) - 1) * 2;
+            const geometry = new THREE.BoxGeometry(1.5, 2, 1.5);
+            const material = new THREE.MeshPhongMaterial({ color: 0x8b4513 });
+            const obstacle = new THREE.Mesh(geometry, material);
+            obstacle.position.set(lane, 1, z);
+            obstacle.userData.isObstacle = true;
+            scene.add(obstacle);
+            obstacles.push(obstacle);
+        }
+
+        function createCollectible(z) {
+            const lane = (Math.floor(Math.random() * 3) - 1) * 2;
+            const geometry = new THREE.SphereGeometry(0.5);
+            const material = new THREE.MeshPhongMaterial({ 
+                color: 0xffff00,
+                emissive: 0xffff00,
+                emissiveIntensity: 0.5
+            });
+            const collectible = new THREE.Mesh(geometry, material);
+            collectible.position.set(lane, 1.5, z);
+            collectible.userData.isCollectible = true;
+            scene.add(collectible);
+            collectibles.push(collectible);
+        }
+
+        function setupControls() {
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+                if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+                if ((e.key === ' ' || e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') && !gameState.isJumping) {
+                    keys.up = true;
+                    gameState.isJumping = true;
+                    gameState.jumpVelocity = 0.35;
+                }
+                if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+                    keys.down = true;
+                    gameState.isSliding = true;
+                }
+            });
+
+            document.addEventListener('keyup', (e) => {
+                if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+                if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+                if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+                    keys.down = false;
+                    gameState.isSliding = false;
+                }
+            });
+
+            document.addEventListener('touchstart', (e) => {
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+            });
+
+            document.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+            });
+
+            document.addEventListener('touchend', (e) => {
+                const touchEndX = e.changedTouches[0].clientX;
+                const touchEndY = e.changedTouches[0].clientY;
+                const deltaX = touchEndX - touchStartX;
+                const deltaY = touchEndY - touchStartY;
+
+                if (Math.abs(deltaX) > Math.abs(deltaY)) {
+                    if (deltaX > 50) player.position.x = Math.min(2, player.position.x + 2);
+                    if (deltaX < -50) player.position.x = Math.max(-2, player.position.x - 2);
+                } else {
+                    if (deltaY < -50 && !gameState.isJumping) {
+                        gameState.isJumping = true;
+                        gameState.jumpVelocity = 0.35;
+                    }
+                    if (deltaY > 50) {
+                        gameState.isSliding = true;
+                        setTimeout(() => gameState.isSliding = false, 500);
+                    }
+                }
+            });
+        }
+
+        function updatePlayer() {
+            if (keys.left && player.position.x > -2) player.position.x -= 0.2;
+            if (keys.right && player.position.x < 2) player.position.x += 0.2;
+
+            if (gameState.isJumping) {
+                player.position.y += gameState.jumpVelocity;
+                gameState.jumpVelocity -= 0.02;
+                if (player.position.y <= 1) {
+                    player.position.y = 1;
+                    gameState.isJumping = false;
+                    gameState.jumpVelocity = 0;
+                }
+            }
+
+            if (gameState.isSliding) {
+                player.scale.y = 0.5;
+            } else {
+                player.scale.y = 1;
+            }
+
+            player.rotation.y += 0.1;
+        }
+
+        function updateObstacles() {
+            gameState.speed = levels[gameState.level].speed;
+            
+            obstacles.forEach((obj, index) => {
+                obj.position.z += gameState.speed;
+                
+                if (obj.position.z > 10) {
+                    scene.remove(obj);
+                    obstacles.splice(index, 1);
+                }
+
+                if (obj.userData.isObstacle && checkCollision(player, obj)) {
+                    endGame();
+                }
+            });
+
+            collectibles.forEach((obj, index) => {
+                obj.position.z += gameState.speed;
+                obj.rotation.y += 0.1;
+                
+                if (obj.position.z > 10) {
+                    scene.remove(obj);
+                    collectibles.splice(index, 1);
+                }
+
+                if (checkCollision(player, obj)) {
+                    scene.remove(obj);
+                    collectibles.splice(index, 1);
+                    gameState.score += 10;
+                    document.getElementById('score').textContent = gameState.score;
+                }
+            });
+
+            if (Math.random() < 0.02) createObstacle(-50);
+            if (Math.random() < 0.03) createCollectible(-50);
+        }
+
+        function checkCollision(obj1, obj2) {
+            const box1 = new THREE.Box3().setFromObject(obj1);
+            const box2 = new THREE.Box3().setFromObject(obj2);
+            return box1.intersectsBox(box2);
+        }
+
+        function updateUI() {
+            gameState.distance += gameState.speed * 10;
+            document.getElementById('distance').textContent = Math.floor(gameState.distance);
+            
+            if (gameState.distance > 500 + gameState.level * 200) {
+                completeLevel();
+            }
+        }
+
+        function completeLevel() {
+            gameState.isPlaying = false;
+            gameState.collectedKeys.push(gameState.level);
+            
+            const keyEl = document.getElementById(`key${gameState.level + 1}`);
+            keyEl.classList.add('collected');
+            
+            const level = levels[gameState.level];
+            document.getElementById('keyMessage').textContent = `${level.key} toplandı!`;
+            document.getElementById('levelComplete').style.display = 'block';
+        }
+
+        function nextLevel() {
+            document.getElementById('levelComplete').style.display = 'none';
+            gameState.level++;
+            
+            if (gameState.level >= 5) {
+                victoryScreen();
+                return;
+            }
+            
+            document.getElementById('level').textContent = gameState.level + 1;
+            clearLevel();
+            startLevel();
+        }
+
+        function victoryScreen() {
+            document.getElementById('levelComplete').style.display = 'none';
+            document.getElementById('gameOver').style.display = 'block';
+            document.querySelector('#gameOver .victory-text').textContent = '🎉 Ada Krallığı Kurtarıldı! 🎉';
+            document.getElementById('finalScore').textContent = gameState.score;
+        }
+
+        function clearLevel() {
+            obstacles.forEach(obj => scene.remove(obj));
+            collectibles.forEach(obj => scene.remove(obj));
+            obstacles = [];
+            collectibles = [];
+        }
+
+        function startLevel() {
+            createGround();
+            gameState.isPlaying = true;
+            gameState.distance = 0;
+        }
+
+        function endGame() {
+            gameState.isPlaying = false;
+            document.getElementById('finalScore').textContent = gameState.score;
+            document.getElementById('gameOver').style.display = 'block';
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            if (gameState.isPlaying) {
+                updatePlayer();
+                updateObstacles();
+                updateUI();
+            }
+            
+            renderer.render(scene, camera);
+        }
+
+        function startGame() {
+            document.getElementById('menu').style.display = 'none';
+            gameState.isPlaying = true;
+            gameState.level = 0;
+            gameState.score = 0;
+            gameState.distance = 0;
+            gameState.collectedKeys = [];
+            
+            document.getElementById('score').textContent = 0;
+            document.getElementById('level').textContent = 1;
+            document.getElementById('distance').textContent = 0;
+            
+            for (let i = 1; i <= 5; i++) {
+                document.getElementById(`key${i}`).classList.remove('collected');
+            }
+            
+            createPlayer();
+            startLevel();
+        }
+
+        function restartGame() {
+            document.getElementById('gameOver').style.display = 'none';
+            clearLevel();
+            scene.remove(player);
+            startGame();
+        }
+
+        function backToMenu() {
+            document.getElementById('gameOver').style.display = 'none';
+            clearLevel();
+            scene.remove(player);
+            document.getElementById('menu').style.display = 'flex';
+        }
+
+        function showInstructions() {
+            document.querySelector('.menu-title').style.display = 'none';
+            document.querySelectorAll('.menu-btn').forEach(btn => btn.style.display = 'none');
+            document.getElementById('instructions').style.display = 'block';
+        }
+
+        function hideInstructions() {
+            document.querySelector('.menu-title').style.display = 'block';
+            document.querySelectorAll('.menu-btn').forEach(btn => btn.style.display = 'inline-block');
+            document.getElementById('instructions').style.display = 'none';
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('soundStatus').textContent = soundEnabled ? 'Açık' : 'Kapalı';
+        }
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        init();
+        animate();
+    </script>
+</body>
+</html>
